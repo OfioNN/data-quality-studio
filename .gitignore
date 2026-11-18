@@ -1,0 +1,27 @@
+# Środowisko i cache
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# IDE i lokalne ustawienia
+.idea/
+.vscode/
+CLAUDE.local.md
+
+# Pliki robocze (eksporty z GUI, logi); results/ jest celowo commitowany – to pliki do oddania
+output/
+logs/
+*.log
+
+# Pliki asystenta AI – nie trafiają do repozytorium
+CLAUDE.md
+.claude/
+
+# Paczki i artefakty budowania
+build/
+dist/
+*.egg-info/
+*.whl
+*.zip
+*.tar.gz
