@@ -3,7 +3,9 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+from matplotlib import rc_context
 
+from data_studio import plots
 from data_studio.cleaning import (apply_range, drop_duplicates, drop_missing, fill_missing, handle_outliers,
                                   iqr_rule, outlier_mask, range_mask, to_numeric)
 from data_studio.errors import DataError
@@ -18,6 +20,16 @@ OUTLIERS = {"housing_median_age": "drop", "median_house_value": "flag"}  # IQR 1
 IQR_FACTOR = 1.5
 DROP_MISSING = ["ocean_proximity"]
 FILL_MEDIAN = ["total_rooms", "total_bedrooms", "population", "median_income"]
+# Wykresy przed/po: nazwa pliku -> (funkcja, parametry); rysowane tą samą funkcją dla danych surowych i bieżących.
+PLOTS = {
+    "histogram_housing_median_age": (plots.histogram, {"column": "housing_median_age"}),
+    "scatter_longitude_latitude": (plots.scatter, {"x": "longitude", "y": "latitude"}),
+    "boxplot_median_house_value": (plots.boxplot, {"column": "median_house_value", "group": "ocean_proximity"}),
+    "bar_ocean_proximity": (plots.bar, {"column": "ocean_proximity"}),
+    "correlation": (plots.correlation, {}),
+}
+PLOT_STAGES = {"before": "dane surowe", "after": "dane po czyszczeniu"}
+PLOT_FORMATS = ("png", "svg")
 
 
 def detect_problems(df: pd.DataFrame) -> dict[str, int]:
@@ -69,6 +81,17 @@ def build_report(session: DataSession, problems: dict[str, int]) -> str:
     ]) + "\n"
 
 
+def save_plots(session: DataSession, folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for stage, df in (("before", session.raw), ("after", session.current)):
+        for name, (draw, params) in PLOTS.items():
+            fig = draw(df, label=PLOT_STAGES[stage], **params)
+            for fmt in PLOT_FORMATS:
+                # stała sól i brak daty: SVG identyczne przy każdym uruchomieniu (czytelny diff w results/)
+                with rc_context({"svg.hashsalt": "data_studio"}):
+                    fig.savefig(folder / f"{name}_{stage}.{fmt}", metadata={"Date": None} if fmt == "svg" else None)
+
+
 def run(source: str | Path, folder: str | Path) -> DataSession:
     folder = Path(folder)
     raw = load_csv(source)
@@ -78,6 +101,7 @@ def run(source: str | Path, folder: str | Path) -> DataSession:
         folder.mkdir(parents=True, exist_ok=True)
         session.current.to_csv(folder / "cleaned.csv", index=False)
         (folder / "report.md").write_text(build_report(session, problems), encoding="utf-8")
+        save_plots(session, folder / "plots")
     except OSError as error:
         raise DataError(f"Nie można zapisać wyników w {folder}: {error.strerror}. "
                         "Zamknij otwarte pliki wyników albo wybierz inny folder.") from error
@@ -94,7 +118,7 @@ def main(argv: list[str]) -> int:
     except DataError as error:
         print(f"Błąd: {error}")
         return 1
-    print(f"Zapisano cleaned.csv, report.md i changes.csv w {argv[1]} "
+    print(f"Zapisano cleaned.csv, report.md, changes.csv i plots/ w {argv[1]} "
           f"(rekordy: {len(session.raw)} przed, {len(session.current)} po).")
     return 0
 

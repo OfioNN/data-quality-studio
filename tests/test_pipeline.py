@@ -32,6 +32,9 @@ def test_run_writes_clean_reproducible_results(tmp_path):
     assert cleaned == (tmp_path / "b" / "cleaned.csv").read_bytes()
     assert "## Po" in (tmp_path / "a" / "report.md").read_text(encoding="utf-8")
     assert len(pd.read_csv(tmp_path / "a" / "changes.csv", encoding="utf-8-sig")) == len(first.audit_log)
+    plots = {p.name for p in (tmp_path / "a" / "plots").iterdir() if p.stat().st_size}
+    assert plots == {f"{name}_{stage}.{fmt}" for name in pipeline.PLOTS for stage in ("before", "after")
+                     for fmt in pipeline.PLOT_FORMATS}
 
     df = first.current
     assert len(df) == 20592
