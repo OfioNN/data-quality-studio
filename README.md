@@ -62,19 +62,19 @@ Polecenia uruchamia się z głównego folderu projektu, z aktywnym środowiskiem
 python -m data_studio
 ```
 
-Okno ma cztery zakładki; na dole pasek stanu pokazuje wynik ostatniej czynności.
+Okno ma cztery zakładki w panelu po lewej; na dole pasek stanu pokazuje wynik ostatniej czynności.
 
-1. **Dane** – „Wczytaj CSV…” (np. `data/housing_dirty.csv`), podgląd pierwszych 100 wierszy bieżących danych,
-   „Eksportuj bieżące dane CSV…”. Błędny plik daje komunikat, a wcześniej wczytane dane zostają.
+1. **Dane** – „Wczytaj CSV” (np. `data/housing_dirty.csv`), podgląd pierwszych 100 wierszy bieżących danych,
+   „Eksportuj bieżące dane CSV”. Błędny plik daje komunikat, a wcześniej wczytane dane zostają.
 2. **Profil** – tabela profilu bieżących danych (jeden wiersz na kolumnę) i podsumowanie: wiersze, kolumny,
    pełne duplikaty, braki łącznie.
 3. **Czyszczenie** – pięć sekcji: Duplikaty, Braki, Konwersja tekstu na liczby, Reguła zakresu, Outliery (IQR).
    W każdej wybiera się kolumnę i parametry. „Podgląd” pokazuje regułę i liczbę rekordów, których dotknie operacja,
-   bez zmiany danych. „Zastosuj…” pokazuje ten sam opis w oknie potwierdzenia i dopiero po „Tak” zmienia dane.
-   Pod sekcjami: dziennik zmian, „Zapisz raport zmian…” i „Reset do danych surowych”.
+   bez zmiany danych. „Zastosuj” pokazuje ten sam opis w oknie potwierdzenia i dopiero po „Tak” zmienia dane.
+   Pod sekcjami: dziennik zmian, „Zapisz raport zmian” i „Reset do danych surowych”.
 4. **Wykresy** – typ wykresu, dane surowe albo bieżące i kolumny. Listy pokazują tylko kolumny pasujące do pola
    (liczbowe albo kategorialne) i odświeżają się po zmianie typu, źródła danych, wczytaniu pliku i każdej operacji.
-   „Rysuj” pokazuje wykres w oknie, „Zapisz wykres (PNG/PDF/SVG)…” zapisuje go w formacie wynikającym z rozszerzenia.
+   „Utwórz” pokazuje wykres w oknie, „Zapisz wykres (PNG/PDF/SVG)” zapisuje go w formacie wynikającym z rozszerzenia.
 
 ### Pipeline (bez GUI)
 
@@ -228,6 +228,7 @@ usuwa widżet poprzedniego.
 | `data_studio/plots.py` | 5 typów wykresów z walidacją kolumn, `save_figure` (PNG/PDF/SVG) |
 | `data_studio/pipeline.py` | czyszczenie zbioru referencyjnego bez GUI |
 | `data_studio/gui.py`, `__main__.py` | interfejs okienkowy, `python -m data_studio` |
+| `data_studio/theme.py` | wygląd okna: kolory, zaokrąglone elementy ttk, ostry tekst przy skalowaniu ekranu (Windows) |
 | `scripts/make_reference_dataset.py` | powtarzalne „zabrudzenie” oryginalnego zbioru |
 | `tests/` | testy pytest na małych, ręcznie zbudowanych ramkach i plikach z `samples/` |
 | `samples/` | małe pliki CSV do testów i demonstracji |
@@ -272,7 +273,7 @@ Folder `samples/` zawiera małe pliki o znanej zawartości; zbiór referencyjny 
 | Profil | 9 wierszy, 5 kolumn, 1 pełny duplikat; braki: `city` 1, `price` 1; `area` ma typ `str`; `vat` ma 1 unikalną wartość |
 | Duplikaty, pusty klucz | dotknie 1 rekordu (9 → 8 wierszy) |
 | Duplikaty, klucz `city` | dotknie 3 rekordów (powtórzone `Kraków` i `Łódź`) |
-| Reguła zakresu `price` ≥ 0, podgląd | poza zakresem: 1; dane bez zmian do „Zastosuj…” |
+| Reguła zakresu `price` ≥ 0, podgląd | poza zakresem: 1; dane bez zmian do „Zastosuj” |
 | Outliery `price` (IQR 1,5) na danych surowych | Q1 = 372 500, Q3 = 520 000, granice [151 250; 741 250], outlierów 2 (−1000 i 9 900 000) |
 | Konwersja `area` na liczby | dotknie 1 rekordu (`abc` → brak) |
 | Braki `price` → mediana | dotknie 1 rekordu |
