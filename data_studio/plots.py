@@ -8,9 +8,9 @@ from matplotlib.figure import Figure
 
 from data_studio.errors import DataError
 
-COLOR = "#257de0"
+COLOR = "#2F5D73"  # ten sam stonowany petrol co akcent GUI
 GRID = "#d9d9d9"
-DIVERGING = sns.diverging_palette(250, 15, s=75, l=50, center="light", as_cmap=True)  # niebieski ↔ czerwony, szary środek
+DIVERGING = sns.diverging_palette(230, 20, s=45, l=45, center="light", as_cmap=True)  # przygaszony niebieski ↔ czerwony, jasny środek
 MAX_CATEGORIES = 30
 SAVE_FORMATS = ("png", "pdf", "svg")
 CAUSALITY_NOTE = "Korelacja ≠ przyczynowość: współczynnik mierzy współzmienność, nie wpływ jednej zmiennej na drugą."
@@ -86,7 +86,7 @@ def scatter(df: pd.DataFrame, x: str | None, y: str | None, label: str = "") -> 
 
 def boxplot(df: pd.DataFrame, column: str | None, group: str | None = None, label: str = "") -> Figure:
     values = _numeric(df, column, "wykres pudełkowy")
-    style = {"patch_artist": True, "boxprops": {"facecolor": "#cce3fd", "edgecolor": COLOR},
+    style = {"patch_artist": True, "boxprops": {"facecolor": "#D5E2E8", "edgecolor": COLOR},
              "medianprops": {"color": COLOR, "linewidth": 2}, "flierprops": {"markersize": 3, "alpha": 0.4}}
     if group is None:
         fig, ax = _figure(f"Rozkład {column} (n = {len(values)})", label)
