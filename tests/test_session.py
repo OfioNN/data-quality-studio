@@ -3,6 +3,7 @@ import pytest
 
 from data_studio.cleaning import apply_range, drop_duplicates, fill_missing
 from data_studio.errors import DataError
+from data_studio.loading import load_csv
 from data_studio.session import REPORT_COLUMNS, DataSession
 
 
@@ -58,5 +59,20 @@ def test_report_is_saved_and_readable(tmp_path):
 
 
 def test_report_write_error_is_data_error(tmp_path):
-    with pytest.raises(DataError, match="Nie można zapisać raportu"):
+    with pytest.raises(DataError, match="Nie można zapisać pliku"):
         session().save_report(tmp_path)  # a folder, not a file
+
+
+def test_exported_current_data_loads_again(tmp_path):
+    s = session()
+    s.apply(drop_duplicates)
+    path = tmp_path / "cleaned.csv"
+
+    s.save_current(path)
+
+    pd.testing.assert_frame_equal(load_csv(path), s.current.reset_index(drop=True))
+
+
+def test_export_write_error_is_data_error(tmp_path):
+    with pytest.raises(DataError, match="Zamknij plik"):
+        session().save_current(tmp_path)

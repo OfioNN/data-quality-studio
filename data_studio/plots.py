@@ -1,4 +1,6 @@
 """Wykresy jako matplotlib Figure (bez pyplot): ta sama funkcja rysuje dane surowe i bieżące, GUI osadza, pipeline zapisuje."""
+from pathlib import Path
+
 import pandas as pd
 import seaborn as sns
 from matplotlib.axes import Axes
@@ -10,10 +12,11 @@ COLOR = "#257de0"
 GRID = "#d9d9d9"
 DIVERGING = sns.diverging_palette(250, 15, s=75, l=50, center="light", as_cmap=True)  # niebieski ↔ czerwony, szary środek
 MAX_CATEGORIES = 30
+SAVE_FORMATS = ("png", "pdf", "svg")
 CAUSALITY_NOTE = "Korelacja ≠ przyczynowość: współczynnik mierzy współzmienność, nie wpływ jednej zmiennej na drugą."
 
 
-def _is_numeric(values: pd.Series) -> bool:
+def is_numeric(values: pd.Series) -> bool:
     # bool (np. kolumna <col>_outlier) to kategoria tak/nie, nie wielkość do histogramu ani korelacji
     return pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values)
 
@@ -28,7 +31,7 @@ def _column(df: pd.DataFrame, column: str | None, role: str) -> pd.Series:
 
 def _numeric(df: pd.DataFrame, column: str | None, role: str) -> pd.Series:
     values = _column(df, column, role)
-    if not _is_numeric(values):
+    if not is_numeric(values):
         raise DataError(f"Kolumna {column} nie jest liczbowa. Wybierz kolumnę liczbową ({role}) "
                         "albo najpierw skonwertuj ją do liczb.")
     values = values.dropna()
@@ -42,7 +45,7 @@ def _numeric(df: pd.DataFrame, column: str | None, role: str) -> pd.Series:
 
 def _categorical(df: pd.DataFrame, column: str | None, role: str) -> pd.Series:
     values = _column(df, column, role)
-    if _is_numeric(values):
+    if is_numeric(values):
         raise DataError(f"Kolumna {column} jest liczbowa, a {role} wymaga kategorii. Wybierz kolumnę tekstową.")
     values = values.dropna()
     if values.empty:
@@ -120,7 +123,7 @@ def bar(df: pd.DataFrame, column: str | None, value: str | None = None, label: s
 
 def correlation(df: pd.DataFrame, columns: list[str] | None = None, label: str = "") -> Figure:
     if columns is None:
-        columns = [c for c in df.columns if _is_numeric(df[c]) and df[c].nunique() > 1]
+        columns = [c for c in df.columns if is_numeric(df[c]) and df[c].nunique() > 1]
     for column in columns:
         _numeric(df, column, "korelacja")
     if len(columns) < 2:
@@ -137,3 +140,15 @@ def correlation(df: pd.DataFrame, columns: list[str] | None = None, label: str =
     ax.set(xlabel="Zmienna", ylabel="Zmienna")
     fig.supxlabel(CAUSALITY_NOTE, fontsize=8, color="#555555")
     return fig
+
+
+def save_figure(fig: Figure, path: str | Path) -> None:
+    """Format comes from the file extension: PNG, PDF or SVG."""
+    path = Path(path)
+    if path.suffix.lower().lstrip(".") not in SAVE_FORMATS:
+        raise DataError(f"Nieobsługiwany format pliku {path.name}. Zapisz wykres jako .png, .pdf albo .svg.")
+    try:
+        fig.savefig(path)
+    except OSError as error:
+        raise DataError(f"Nie można zapisać wykresu {path.name}: {error.strerror}. "
+                        "Zamknij plik, jeśli jest otwarty, albo wybierz inne miejsce.") from error

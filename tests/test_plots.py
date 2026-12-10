@@ -94,5 +94,15 @@ def test_bar_blocks_too_many_categories():
 def test_figure_saves_to_png_svg_and_pdf(df, tmp_path):
     fig = plots.histogram(df, "age")
     for fmt, magic in (("png", b"\x89PNG"), ("pdf", b"%PDF"), ("svg", b"<?xml")):
-        fig.savefig(tmp_path / f"h.{fmt}")
-        assert (tmp_path / f"h.{fmt}").read_bytes().startswith(magic)
+        plots.save_figure(fig, tmp_path / f"h.{fmt.upper()}")
+        data = (tmp_path / f"h.{fmt.upper()}").read_bytes()
+        assert data.startswith(magic) and len(data) > 1000
+
+
+def test_figure_save_rejects_unknown_format_and_write_error(df, tmp_path):
+    fig = plots.histogram(df, "age")
+    with pytest.raises(DataError, match="Nieobsługiwany format"):
+        plots.save_figure(fig, tmp_path / "h.jpg")
+    (tmp_path / "busy.png").mkdir()  # a folder in place of the file, like a file locked by another program
+    with pytest.raises(DataError, match="Nie można zapisać wykresu"):
+        plots.save_figure(fig, tmp_path / "busy.png")

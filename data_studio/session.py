@@ -60,8 +60,16 @@ class DataSession:
         return pd.DataFrame(rows, columns=REPORT_COLUMNS)
 
     def save_report(self, path: str | Path) -> None:
-        try:
-            self.report().to_csv(path, index=False, encoding="utf-8-sig")  # BOM: Excel shows Polish letters correctly
-        except OSError as error:
-            raise DataError(f"Nie można zapisać raportu {Path(path).name}: {error.strerror}. "
-                            "Zamknij plik, jeśli jest otwarty (np. w Excelu), albo wybierz inne miejsce.") from error
+        _save(path, lambda: self.report().to_csv(path, index=False, encoding="utf-8-sig"))
+
+    def save_current(self, path: str | Path) -> None:
+        _save(path, lambda: self.current.to_csv(path, index=False, encoding="utf-8-sig"))
+
+
+def _save(path: str | Path, write: Callable[[], object]) -> None:
+    """utf-8-sig (BOM): Excel shows Polish letters correctly and load_csv reads it back."""
+    try:
+        write()
+    except OSError as error:
+        raise DataError(f"Nie można zapisać pliku {Path(path).name}: {error.strerror}. "
+                        "Zamknij plik, jeśli jest otwarty (np. w Excelu), albo wybierz inne miejsce.") from error
