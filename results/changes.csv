@@ -1,12 +1,12 @@
 ﻿czas,operacja,parametry,kolumny,rekordy_przed,rekordy_po,dotkniete
-2026-12-09T23:44:56,drop_duplicates,{},"longitude, latitude, housing_median_age, total_rooms, total_bedrooms, population, households, median_income, median_house_value, ocean_proximity",20665,20640,25
-2026-12-09T23:44:56,to_numeric,{'column': 'total_rooms'},total_rooms,20640,20640,20
-2026-12-09T23:44:56,apply_range,"{'column': 'latitude', 'action': 'drop', 'minimum': 32.5, 'maximum': 42.0}",latitude,20640,20630,10
-2026-12-09T23:44:56,apply_range,"{'column': 'population', 'action': 'nan', 'minimum': 0, 'maximum': None}",population,20630,20630,15
-2026-12-09T23:44:56,handle_outliers,"{'column': 'housing_median_age', 'action': 'drop', 'factor': 1.5}",housing_median_age,20630,20622,8
-2026-12-09T23:44:56,handle_outliers,"{'column': 'median_house_value', 'action': 'flag', 'factor': 1.5}",median_house_value,20622,20622,1070
-2026-12-09T23:44:56,drop_missing,{'columns': ['ocean_proximity']},ocean_proximity,20622,20592,30
-2026-12-09T23:44:56,fill_missing,"{'column': 'total_rooms', 'strategy': 'median'}",total_rooms,20592,20592,20
-2026-12-09T23:44:56,fill_missing,"{'column': 'total_bedrooms', 'strategy': 'median'}",total_bedrooms,20592,20592,207
-2026-12-09T23:44:56,fill_missing,"{'column': 'population', 'strategy': 'median'}",population,20592,20592,15
-2026-12-09T23:44:56,fill_missing,"{'column': 'median_income', 'strategy': 'median'}",median_income,20592,20592,40
+2026-12-10T21:35:44,drop_duplicates,{},"longitude, latitude, housing_median_age, total_rooms, total_bedrooms, population, households, median_income, median_house_value, ocean_proximity",20665,20640,25
+2026-12-10T21:35:44,to_numeric,{'column': 'total_rooms'},total_rooms,20640,20640,20
+2026-12-10T21:35:44,apply_range,"{'column': 'latitude', 'action': 'drop', 'minimum': 32.5, 'maximum': 42.0}",latitude,20640,20630,10
+2026-12-10T21:35:44,apply_range,"{'column': 'population', 'action': 'nan', 'minimum': 0, 'maximum': None}",population,20630,20630,15
+2026-12-10T21:35:44,handle_outliers,"{'column': 'housing_median_age', 'action': 'drop', 'factor': 1.5}",housing_median_age,20630,20622,8
+2026-12-10T21:35:44,handle_outliers,"{'column': 'median_house_value', 'action': 'flag', 'factor': 1.5}",median_house_value,20622,20622,1070
+2026-12-10T21:35:44,drop_missing,{'columns': ['ocean_proximity']},ocean_proximity,20622,20592,30
+2026-12-10T21:35:44,fill_missing,"{'column': 'total_rooms', 'strategy': 'median'}",total_rooms,20592,20592,20
+2026-12-10T21:35:44,fill_missing,"{'column': 'total_bedrooms', 'strategy': 'median'}",total_bedrooms,20592,20592,207
+2026-12-10T21:35:44,fill_missing,"{'column': 'population', 'strategy': 'median'}",population,20592,20592,15
+2026-12-10T21:35:44,fill_missing,"{'column': 'median_income', 'strategy': 'median'}",median_income,20592,20592,40
