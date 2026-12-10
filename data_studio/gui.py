@@ -1,4 +1,4 @@
-"""Okno Tkinter/ttk: wczytanie CSV, profil i czyszczenie ze śladem zmian. Stan tylko w DataSession i w oknie."""
+"""Okno Tkinter/ttk: wczytanie CSV, profil, czyszczenie ze śladem zmian, wykresy i eksport. Stan tylko w DataSession i w oknie."""
 import tkinter as tk
 import traceback
 from collections.abc import Callable
@@ -8,8 +8,9 @@ from tkinter import font as tkfont
 from typing import TypeVar
 
 import pandas as pd
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
-from data_studio import cleaning
+from data_studio import cleaning, plots
 from data_studio.errors import DataError
 from data_studio.loading import load_csv
 from data_studio.profiling import Profile, profile
@@ -31,6 +32,18 @@ OPERATION_LABELS = {
 FILL_CHOICES = {"usuń wiersze": None, "średnia": "mean", "mediana": "median", "moda": "mode", "stała": "constant"}
 RANGE_CHOICES = {"zamień na brak (NaN)": "nan", "usuń wiersze": "drop", "przytnij do granic": "clip"}
 OUTLIER_CHOICES = {"oznacz (kolumna _outlier)": "flag", "przytnij do granic": "clip", "usuń wiersze": "drop"}
+NO_CHOICE = "(brak)"
+# typ -> (funkcja, pola: (parametr, etykieta, czy liczbowa, czy opcjonalna)); listy kolumn filtrowane wg typu
+PLOT_TYPES = {
+    "histogram": (plots.histogram, [("column", "Kolumna liczbowa", True, False)]),
+    "punktowy": (plots.scatter, [("x", "Oś X (liczbowa)", True, False), ("y", "Oś Y (liczbowa)", True, False)]),
+    "pudełkowy": (plots.boxplot, [("column", "Kolumna liczbowa", True, False), ("group", "Grupa (opcjonalnie)", False, True)]),
+    "słupkowy": (plots.bar, [("column", "Kategoria", False, False), ("value", "Średnia z (opcjonalnie)", True, True)]),
+    "korelacja (heatmapa)": (plots.correlation, []),
+}
+PLOT_SOURCES = ("dane bieżące", "dane surowe")
+PLOT_FILES = [("PNG", "*.png"), ("PDF", "*.pdf"), ("SVG", "*.svg")]
+CSV_FILES = [("Pliki CSV", "*.csv")]
 PROFILE_HEADERS = {
     "dtype": "typ", "missing": "braki", "missing_pct": "braki %", "unique": "unikalne", "mean": "średnia",
     "std": "odch. std.", "25%": "Q1", "50%": "mediana", "75%": "Q3",
@@ -52,6 +65,7 @@ def configure_styles(root: tk.Tk) -> None:
     root.configure(bg=BACKGROUND)
     for name in ("TFrame", "TNotebook", "TLabelframe"):
         style.configure(name, background=BACKGROUND)
+    style.configure("TRadiobutton", background=BACKGROUND, foreground=TEXT, font=FONT)
     style.configure("TLabel", background=BACKGROUND, foreground=TEXT, font=FONT)
     style.configure("TLabelframe.Label", background=BACKGROUND, foreground=TEXT, font=FONT_BOLD)
     style.configure("Status.TLabel", foreground=MUTED, padding=(12, 6))
@@ -120,6 +134,8 @@ class DataStudioApp(tk.Tk):
         self.session: DataSession | None = None
         self.source: Path | None = None
         self.column_boxes: list[ttk.Combobox] = []
+        self.plot_canvas: FigureCanvasTkAgg | None = None
+        self.plot_source = tk.StringVar(value=PLOT_SOURCES[0])
         self.status_var = tk.StringVar(value="Wczytaj plik CSV w zakładce Dane.")
         self.data_info = tk.StringVar(value="Nie wczytano pliku.")
         self.profile_info = tk.StringVar(value="Profil pojawi się po wczytaniu pliku.")
@@ -131,6 +147,7 @@ class DataStudioApp(tk.Tk):
         notebook.add(self.build_data_tab(notebook), text="Dane")
         notebook.add(self.build_profile_tab(notebook), text="Profil")
         notebook.add(self.build_cleaning_tab(notebook), text="Czyszczenie")
+        notebook.add(self.build_plots_tab(notebook), text="Wykresy")
 
     def report_callback_exception(self, exc: type[BaseException], value: BaseException, tb: object) -> None:
         """Every callback error ends in a dialog; the window stays open and the data stay as they were."""
@@ -149,6 +166,7 @@ class DataStudioApp(tk.Tk):
         top = ttk.Frame(frame)
         top.pack(fill="x")
         ttk.Button(top, text="Wczytaj CSV…", style="Accent.TButton", command=self.choose_file).pack(side="left")
+        ttk.Button(top, text="Eksportuj bieżące dane CSV…", command=self.export_csv).pack(side="left", padx=(8, 0))
         ttk.Label(top, textvariable=self.data_info).pack(side="left", padx=12)
         self.preview_table = make_table(frame)
         return frame
@@ -202,7 +220,36 @@ class DataStudioApp(tk.Tk):
         header.pack(fill="x")
         ttk.Label(header, text="Dziennik zmian", font=FONT_BOLD).pack(side="left")
         ttk.Button(header, text="Reset do danych surowych", command=self.reset).pack(side="right")
+        ttk.Button(header, text="Zapisz raport zmian…", command=self.export_report).pack(side="right", padx=(0, 8))
         self.log_table = make_table(side)
+        return frame
+
+    def build_plots_tab(self, parent: ttk.Notebook) -> ttk.Frame:
+        frame = ttk.Frame(parent, padding=12)
+        fields = ttk.LabelFrame(frame, text="Wykres", padding=(8, 4))
+        fields.pack(side="left", fill="y", anchor="n")
+        self.plot_type = self.row(fields, 0, "Typ", self.choice_box(fields, PLOT_TYPES))
+        self.plot_type.bind("<<ComboboxSelected>>", lambda event: self.update_plot_fields())
+        ttk.Label(fields, text="Dane").grid(row=1, column=0, sticky="nw", pady=2)
+        sources = ttk.Frame(fields)
+        sources.grid(row=1, column=1, sticky="w", padx=(8, 0))
+        for source in PLOT_SOURCES:
+            ttk.Radiobutton(sources, text=source, value=source, variable=self.plot_source,
+                            command=self.update_plot_fields).pack(anchor="w")
+        self.plot_labels = [tk.StringVar(), tk.StringVar()]
+        self.plot_fields = []
+        for index, label in enumerate(self.plot_labels, start=2):
+            ttk.Label(fields, textvariable=label).grid(row=index, column=0, sticky="w", pady=2)
+            box = ttk.Combobox(fields, state="disabled", width=26, font=FONT)
+            box.grid(row=index, column=1, sticky="ew", padx=(8, 0), pady=1)
+            self.plot_fields.append(box)
+        buttons = ttk.Frame(fields)
+        buttons.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 4))
+        ttk.Button(buttons, text="Rysuj", style="Accent.TButton", command=self.draw_plot).pack(fill="x")
+        ttk.Button(buttons, text="Zapisz wykres (PNG/PDF/SVG)…", command=self.export_plot).pack(fill="x", pady=(4, 0))
+        self.plot_area = ttk.Frame(frame)
+        self.plot_area.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        self.update_plot_fields()
         return frame
 
     def section(self, parent: tk.Misc, title: str, build: Callable[[], Request]) -> ttk.Frame:
@@ -252,6 +299,7 @@ class DataStudioApp(tk.Tk):
         df = load_csv(path)  # DataError leaves the previous session untouched
         self.session = DataSession(df)
         self.source = Path(path)
+        self.clear_plot()
         self.preview_var.set("Nowy plik – wybierz operację i kliknij Podgląd.")
         self.refresh()
         self.status_var.set(f"Wczytano {self.source.name}: {len(df)} wierszy, {df.shape[1]} kolumn.")
@@ -270,6 +318,7 @@ class DataStudioApp(tk.Tk):
         log = session.report()
         fill_table(self.log_table, log.assign(operacja=log["operacja"].map(OPERATION_LABELS)))
         self.refresh_columns([str(column) for column in df.columns])
+        self.update_plot_fields()
 
     def refresh_columns(self, columns: list[str]) -> None:
         for box in self.column_boxes:
@@ -375,6 +424,74 @@ class DataStudioApp(tk.Tk):
         session.reset()
         self.refresh()
         self.status_var.set(f"Przywrócono dane surowe: {len(session.raw)} wierszy.")
+
+    # --- wykresy ---
+
+    def plot_data(self) -> tuple[pd.DataFrame, str]:
+        session = self.current_session()
+        source = self.plot_source.get()
+        return (session.raw if source == "dane surowe" else session.current), source
+
+    def update_plot_fields(self) -> None:
+        """Lists only columns of the type the chosen plot needs, taken from the chosen data (raw or current)."""
+        df = self.plot_data()[0] if self.session else pd.DataFrame()
+        specs = PLOT_TYPES[self.plot_type.get()][1]
+        for index, (label, box) in enumerate(zip(self.plot_labels, self.plot_fields)):
+            if index >= len(specs):
+                label.set("")
+                box.configure(values=[], state="disabled")
+                box.set("")
+                continue
+            _, text, numeric, optional = specs[index]
+            columns = [str(c) for c in df.columns if plots.is_numeric(df[c]) == numeric]
+            values = [NO_CHOICE, *columns] if optional else columns
+            label.set(text)
+            box.configure(values=values, state="readonly")
+            if box.get() not in values:
+                box.set(NO_CHOICE if optional else "")
+
+    def draw_plot(self) -> None:
+        df, source = self.plot_data()
+        draw, specs = PLOT_TYPES[self.plot_type.get()]
+        params = {spec[0]: (None if box.get() in ("", NO_CHOICE) else box.get())
+                  for spec, box in zip(specs, self.plot_fields)}
+        figure = draw(df, label=source, **params)  # DataError (stała/nieliczbowa/pusta kolumna) keeps the old plot
+        self.clear_plot()
+        self.plot_canvas = FigureCanvasTkAgg(figure, master=self.plot_area)
+        self.plot_canvas.draw()
+        self.plot_canvas.get_tk_widget().pack(fill="both", expand=True)
+        self.status_var.set(f"Narysowano: {figure.axes[0].get_title()}.")
+
+    def clear_plot(self) -> None:
+        """Figures are not registered in pyplot, so dropping the widget and the reference frees them."""
+        if self.plot_canvas is not None:
+            self.plot_canvas.get_tk_widget().destroy()
+            self.plot_canvas = None
+
+    # --- eksport ---
+
+    def ask_save_path(self, title: str, initial: str, types: list[tuple[str, str]]) -> str:
+        return filedialog.asksaveasfilename(parent=self, title=title, initialfile=initial,
+                                            defaultextension=Path(initial).suffix, filetypes=types)
+
+    def export_csv(self) -> None:
+        session = self.current_session()
+        if path := self.ask_save_path("Eksport bieżących danych", "cleaned.csv", CSV_FILES):
+            session.save_current(path)
+            self.status_var.set(f"Zapisano {Path(path).name}: {len(session.current)} wierszy.")
+
+    def export_report(self) -> None:
+        session = self.current_session()
+        if path := self.ask_save_path("Zapis raportu zmian", "changes.csv", CSV_FILES):
+            session.save_report(path)
+            self.status_var.set(f"Zapisano raport zmian {Path(path).name}: {len(session.audit_log)} operacji.")
+
+    def export_plot(self) -> None:
+        if self.plot_canvas is None:
+            raise DataError("Nie ma wykresu do zapisania. Wybierz typ i kolumny, kliknij Rysuj, a potem zapisz.")
+        if path := self.ask_save_path("Zapis wykresu", "wykres.png", PLOT_FILES):
+            plots.save_figure(self.plot_canvas.figure, path)
+            self.status_var.set(f"Zapisano wykres {Path(path).name}.")
 
 
 def main() -> None:
