@@ -156,7 +156,7 @@ def test_constant_column_plot_is_blocked_and_keeps_old_plot(app):
 def test_exports_from_gui(app, tmp_path, monkeypatch):
     app.load("samples/semicolon.csv")
     app.apply(app.duplicates_request)
-    with pytest.raises(DataError, match="Rysuj"):
+    with pytest.raises(DataError, match="Utwórz"):
         app.export_plot()
     choose_plot(app, "histogram", "price")
     app.draw_plot()

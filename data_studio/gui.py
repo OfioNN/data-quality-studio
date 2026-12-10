@@ -15,6 +15,7 @@ from data_studio.errors import DataError
 from data_studio.loading import load_csv
 from data_studio.profiling import Profile, profile
 from data_studio.session import DataSession, Operation
+from data_studio.theme import FONT, FONT_BOLD, configure_styles, enable_sharp_rendering
 
 Request = tuple[Operation, dict[str, object]]
 Widget = TypeVar("Widget", bound=tk.Widget)
@@ -49,34 +50,6 @@ PROFILE_HEADERS = {
     "std": "odch. std.", "25%": "Q1", "50%": "mediana", "75%": "Q3",
 }
 
-BACKGROUND = "#F3F4F8"
-SURFACE = "#FFFFFF"
-ACCENT = "#4F46E5"
-ACCENT_DARK = "#4338CA"
-TEXT = "#1F2937"
-MUTED = "#6B7280"
-FONT = ("Segoe UI", 10)
-FONT_BOLD = ("Segoe UI Semibold", 10)
-
-
-def configure_styles(root: tk.Tk) -> None:
-    style = ttk.Style(root)
-    style.theme_use("clam")
-    root.configure(bg=BACKGROUND)
-    for name in ("TFrame", "TNotebook", "TLabelframe"):
-        style.configure(name, background=BACKGROUND)
-    style.configure("TRadiobutton", background=BACKGROUND, foreground=TEXT, font=FONT)
-    style.configure("TLabel", background=BACKGROUND, foreground=TEXT, font=FONT)
-    style.configure("TLabelframe.Label", background=BACKGROUND, foreground=TEXT, font=FONT_BOLD)
-    style.configure("Status.TLabel", foreground=MUTED, padding=(12, 6))
-    style.configure("TNotebook.Tab", font=FONT, padding=(16, 6))
-    style.configure("Treeview.Heading", font=FONT_BOLD)
-    style.configure("Accent.TButton", font=FONT_BOLD, foreground=SURFACE, background=ACCENT,
-                    bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT, focuscolor=ACCENT)
-    hover = [("pressed", ACCENT_DARK), ("active", ACCENT_DARK)]
-    style.map("Accent.TButton", background=hover, bordercolor=hover, lightcolor=hover, darkcolor=hover)
-
-
 def parse_number(text: str, field: str) -> float | None:
     """Empty field means 'no value'; a decimal comma is accepted."""
     text = text.strip().replace(",", ".")
@@ -95,8 +68,8 @@ def profile_table(result: Profile) -> pd.DataFrame:
 
 
 def make_table(parent: tk.Misc) -> ttk.Treeview:
-    box = ttk.Frame(parent)
-    box.pack(fill="both", expand=True, pady=(8, 0))
+    box = ttk.Frame(parent, style="Card.TFrame", padding=6)
+    box.pack(fill="both", expand=True, pady=(10, 0))
     tree = ttk.Treeview(box, show="headings")
     vertical = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
     horizontal = ttk.Scrollbar(box, orient="horizontal", command=tree.xview)
@@ -117,7 +90,7 @@ def fill_table(tree: ttk.Treeview, df: pd.DataFrame) -> None:
     char = tkfont.nametofont("TkDefaultFont").measure("0")
     for index, column in enumerate(columns):
         longest = max([len(column) + 2, *(len(row[index]) for row in rows)])
-        tree.heading(column, text=column)
+        tree.heading(column, text=column, anchor="w")
         tree.column(column, width=min(40, max(6, longest)) * char + 16, stretch=False, anchor="w")
     for row in rows:
         tree.insert("", "end", values=row)
@@ -125,11 +98,12 @@ def fill_table(tree: ttk.Treeview, df: pd.DataFrame) -> None:
 
 class DataStudioApp(tk.Tk):
     def __init__(self) -> None:
+        enable_sharp_rendering()  # must run before the first window exists
         super().__init__()
         self.title("Studio jakości danych")
-        self.minsize(960, 600)
+        self.minsize(1100, 680)
         self.state("zoomed")  # the cleaning tab and data tables need the room on scaled (125–150%) screens
-        configure_styles(self)
+        self.theme_images = configure_styles(self)
 
         self.session: DataSession | None = None
         self.source: Path | None = None
@@ -142,12 +116,24 @@ class DataStudioApp(tk.Tk):
         self.preview_var = tk.StringVar(value="Wybierz operację i kliknij Podgląd – zobaczysz regułę i liczbę rekordów.")
 
         ttk.Label(self, textvariable=self.status_var, style="Status.TLabel").pack(side="bottom", fill="x")
-        notebook = ttk.Notebook(self)
-        notebook.pack(fill="both", expand=True, padx=12, pady=(12, 0))
-        notebook.add(self.build_data_tab(notebook), text="Dane")
-        notebook.add(self.build_profile_tab(notebook), text="Profil")
-        notebook.add(self.build_cleaning_tab(notebook), text="Czyszczenie")
-        notebook.add(self.build_plots_tab(notebook), text="Wykresy")
+        sidebar = ttk.Frame(self, style="Side.TFrame", padding=(14, 14, 14, 14))
+        sidebar.pack(side="left", fill="y")
+        sheet = ttk.Frame(self, style="Sheet.TFrame", padding=8)
+        sheet.pack(side="left", fill="both", expand=True, padx=(0, 14), pady=(14, 0))
+        sheet.rowconfigure(0, weight=1)
+        sheet.columnconfigure(0, weight=1)
+        self.page_var = tk.StringVar(value="Dane")
+        self.pages: dict[str, ttk.Frame] = {}
+        for name, build in (("Dane", self.build_data_tab), ("Profil", self.build_profile_tab),
+                            ("Czyszczenie", self.build_cleaning_tab), ("Wykresy", self.build_plots_tab)):
+            self.pages[name] = build(sheet)
+            self.pages[name].grid(row=0, column=0, sticky="nsew")
+            ttk.Radiobutton(sidebar, text=name, value=name, variable=self.page_var, style="Nav.TRadiobutton",
+                            command=self.show_page).pack(fill="x", pady=1)
+        self.show_page()
+
+    def show_page(self) -> None:
+        self.pages[self.page_var.get()].tkraise()
 
     def report_callback_exception(self, exc: type[BaseException], value: BaseException, tb: object) -> None:
         """Every callback error ends in a dialog; the window stays open and the data stay as they were."""
@@ -161,36 +147,38 @@ class DataStudioApp(tk.Tk):
 
     # --- zakładki ---
 
-    def build_data_tab(self, parent: ttk.Notebook) -> ttk.Frame:
-        frame = ttk.Frame(parent, padding=12)
+    def build_data_tab(self, parent: tk.Misc) -> ttk.Frame:
+        frame = ttk.Frame(parent, padding=16)
         top = ttk.Frame(frame)
         top.pack(fill="x")
-        ttk.Button(top, text="Wczytaj CSV…", style="Accent.TButton", command=self.choose_file).pack(side="left")
-        ttk.Button(top, text="Eksportuj bieżące dane CSV…", command=self.export_csv).pack(side="left", padx=(8, 0))
+        ttk.Button(top, text="Wczytaj CSV", style="Accent.TButton", command=self.choose_file).pack(side="left")
+        ttk.Button(top, text="Eksportuj bieżące dane CSV", command=self.export_csv).pack(side="left", padx=(8, 0))
         ttk.Label(top, textvariable=self.data_info).pack(side="left", padx=12)
         self.preview_table = make_table(frame)
         return frame
 
-    def build_profile_tab(self, parent: ttk.Notebook) -> ttk.Frame:
-        frame = ttk.Frame(parent, padding=12)
+    def build_profile_tab(self, parent: tk.Misc) -> ttk.Frame:
+        frame = ttk.Frame(parent, padding=16)
         ttk.Label(frame, textvariable=self.profile_info).pack(anchor="w")
         self.profile_table = make_table(frame)
         return frame
 
-    def build_cleaning_tab(self, parent: ttk.Notebook) -> ttk.Frame:
-        frame = ttk.Frame(parent, padding=12)
+    def build_cleaning_tab(self, parent: tk.Misc) -> ttk.Frame:
+        frame = ttk.Frame(parent, padding=16)
         operations = ttk.Frame(frame)
         operations.pack(fill="x")
         left, right = ttk.Frame(operations), ttk.Frame(operations)
         left.pack(side="left", fill="y", anchor="n")
-        right.pack(side="left", fill="y", anchor="n", padx=(12, 0))
+        right.pack(side="left", fill="y", anchor="n", padx=(32, 0))
         side = ttk.Frame(frame)
         side.pack(fill="both", expand=True)
 
         fields = self.section(left, "Duplikaty", self.duplicates_request)
         ttk.Label(fields, text="Klucz (nic nie zaznaczone = pełne duplikaty):").grid(row=0, column=0, columnspan=2, sticky="w")
-        self.key_list = tk.Listbox(fields, selectmode="multiple", exportselection=False, height=3, font=FONT)
-        self.key_list.grid(row=1, column=0, columnspan=2, sticky="ew")
+        keys = ttk.Frame(fields, style="Card.TFrame", padding=6)
+        keys.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        self.key_list = tk.Listbox(keys, selectmode="multiple", exportselection=False, height=3, font=FONT)
+        self.key_list.pack(fill="both", expand=True)
 
         fields = self.section(left, "Braki", self.missing_request)
         self.missing_column = self.row(fields, 0, "Kolumna", self.column_box(fields))
@@ -213,20 +201,20 @@ class DataStudioApp(tk.Tk):
         self.outlier_action = self.row(fields, 2, "Decyzja", self.choice_box(fields, OUTLIER_CHOICES))
 
         ttk.Label(side, text="Podgląd zmiany", font=FONT_BOLD).pack(anchor="w")
-        preview = ttk.Label(side, textvariable=self.preview_var, justify="left")
-        preview.pack(fill="x", pady=(4, 12))
-        preview.bind("<Configure>", lambda event: preview.configure(wraplength=event.width))
+        preview = ttk.Label(side, textvariable=self.preview_var, justify="left", style="Panel.TLabel")
+        preview.pack(fill="x", pady=(6, 16))
+        preview.bind("<Configure>", lambda event: preview.configure(wraplength=event.width - 40))  # minus panel padding
         header = ttk.Frame(side)
         header.pack(fill="x")
         ttk.Label(header, text="Dziennik zmian", font=FONT_BOLD).pack(side="left")
         ttk.Button(header, text="Reset do danych surowych", command=self.reset).pack(side="right")
-        ttk.Button(header, text="Zapisz raport zmian…", command=self.export_report).pack(side="right", padx=(0, 8))
+        ttk.Button(header, text="Zapisz raport zmian", command=self.export_report).pack(side="right", padx=(0, 8))
         self.log_table = make_table(side)
         return frame
 
-    def build_plots_tab(self, parent: ttk.Notebook) -> ttk.Frame:
-        frame = ttk.Frame(parent, padding=12)
-        fields = ttk.LabelFrame(frame, text="Wykres", padding=(8, 4))
+    def build_plots_tab(self, parent: tk.Misc) -> ttk.Frame:
+        frame = ttk.Frame(parent, padding=16)
+        fields = ttk.LabelFrame(frame, text="Wykres", padding=(0, 4))
         fields.pack(side="left", fill="y", anchor="n")
         self.plot_type = self.row(fields, 0, "Typ", self.choice_box(fields, PLOT_TYPES))
         self.plot_type.bind("<<ComboboxSelected>>", lambda event: self.update_plot_fields())
@@ -241,24 +229,24 @@ class DataStudioApp(tk.Tk):
         for index, label in enumerate(self.plot_labels, start=2):
             ttk.Label(fields, textvariable=label).grid(row=index, column=0, sticky="w", pady=2)
             box = ttk.Combobox(fields, state="disabled", width=26, font=FONT)
-            box.grid(row=index, column=1, sticky="ew", padx=(8, 0), pady=1)
+            box.grid(row=index, column=1, sticky="ew", padx=(8, 0), pady=3)
             self.plot_fields.append(box)
         buttons = ttk.Frame(fields)
         buttons.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 4))
-        ttk.Button(buttons, text="Rysuj", style="Accent.TButton", command=self.draw_plot).pack(fill="x")
-        ttk.Button(buttons, text="Zapisz wykres (PNG/PDF/SVG)…", command=self.export_plot).pack(fill="x", pady=(4, 0))
+        ttk.Button(buttons, text="Utwórz", style="Accent.TButton", command=self.draw_plot).pack(fill="x")
+        ttk.Button(buttons, text="Zapisz wykres (PNG/PDF/SVG)", command=self.export_plot).pack(fill="x", pady=(4, 0))
         self.plot_area = ttk.Frame(frame)
-        self.plot_area.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        self.plot_area.pack(side="left", fill="both", expand=True, padx=(24, 0))
         self.update_plot_fields()
         return frame
 
     def section(self, parent: tk.Misc, title: str, build: Callable[[], Request]) -> ttk.Frame:
-        box = ttk.LabelFrame(parent, text=title, padding=(8, 4))
-        box.pack(fill="x", pady=(0, 6))
+        box = ttk.LabelFrame(parent, text=title, padding=(0, 4))
+        box.pack(fill="x", pady=(0, 14))
         buttons = ttk.Frame(box)
         buttons.pack(side="right", anchor="n", padx=(12, 0))
         ttk.Button(buttons, text="Podgląd", command=lambda: self.preview(build)).pack(fill="x")
-        ttk.Button(buttons, text="Zastosuj…", style="Accent.TButton",
+        ttk.Button(buttons, text="Zastosuj", style="Accent.TButton",
                    command=lambda: self.apply(build)).pack(fill="x", pady=(4, 0))
         fields = ttk.Frame(box)
         fields.pack(side="left", fill="x", expand=True)
@@ -268,7 +256,7 @@ class DataStudioApp(tk.Tk):
     @staticmethod
     def row(fields: ttk.Frame, row: int, label: str, widget: Widget) -> Widget:
         ttk.Label(fields, text=label).grid(row=row, column=0, sticky="w", pady=2)
-        widget.grid(row=row, column=1, sticky="ew", padx=(8, 0), pady=1)
+        widget.grid(row=row, column=1, sticky="ew", padx=(8, 0), pady=3)
         return widget
 
     def column_box(self, parent: tk.Misc) -> ttk.Combobox:
@@ -402,7 +390,7 @@ class DataStudioApp(tk.Tk):
 
     def preview(self, build: Callable[[], Request]) -> None:
         self.preview_var.set(self.describe_change(build()))
-        self.status_var.set("Podgląd gotowy – dane bez zmian do decyzji (Zastosuj…).")
+        self.status_var.set("Podgląd gotowy – dane bez zmian do decyzji (Zastosuj).")
 
     def apply(self, build: Callable[[], Request]) -> None:
         operation, params = request = build()
@@ -460,7 +448,7 @@ class DataStudioApp(tk.Tk):
         self.plot_canvas = FigureCanvasTkAgg(figure, master=self.plot_area)
         self.plot_canvas.draw()
         self.plot_canvas.get_tk_widget().pack(fill="both", expand=True)
-        self.status_var.set(f"Narysowano: {figure.axes[0].get_title()}.")
+        self.status_var.set(f"Utworzono wykres: {figure.axes[0].get_title()}.")
 
     def clear_plot(self) -> None:
         """Figures are not registered in pyplot, so dropping the widget and the reference frees them."""
@@ -488,7 +476,7 @@ class DataStudioApp(tk.Tk):
 
     def export_plot(self) -> None:
         if self.plot_canvas is None:
-            raise DataError("Nie ma wykresu do zapisania. Wybierz typ i kolumny, kliknij Rysuj, a potem zapisz.")
+            raise DataError("Nie ma wykresu do zapisania. Wybierz typ i kolumny, kliknij Utwórz, a potem zapisz.")
         if path := self.ask_save_path("Zapis wykresu", "wykres.png", PLOT_FILES):
             plots.save_figure(self.plot_canvas.figure, path)
             self.status_var.set(f"Zapisano wykres {Path(path).name}.")
